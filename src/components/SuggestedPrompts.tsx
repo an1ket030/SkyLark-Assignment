@@ -97,3 +97,5 @@ export function SuggestedPrompts({ onSelectPrompt, disabled }: SuggestedPromptsP
     </div>
   );
 }
+
+export default SuggestedPrompts;

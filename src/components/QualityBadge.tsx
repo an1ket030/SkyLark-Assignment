@@ -180,3 +180,5 @@ export function QualityBadge({ report }: QualityBadgeProps) {
     </div>
   );
 }
+
+export default QualityBadge;

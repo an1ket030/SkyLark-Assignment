@@ -212,3 +212,5 @@ export function LeadershipUpdateModal({
     </div>
   );
 }
+
+export default LeadershipUpdateModal;
