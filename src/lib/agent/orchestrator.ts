@@ -149,15 +149,22 @@ export async function runAgentTurn(
   userMessage: string
 ): Promise<AgentResponse> {
   const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-3.6-flash',
-    systemInstruction: SYSTEM_PROMPT,
-    tools: AGENT_TOOLS,
-    generationConfig: {
-      temperature: 0.3, // Lower temp for factual BI responses
-      maxOutputTokens: 4096,
-    },
-  });
+  const MODEL_POOL = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  let currentModelIndex = 0;
+
+  function getActiveModel(modelName: string) {
+    return genAI.getGenerativeModel({
+      model: modelName,
+      systemInstruction: SYSTEM_PROMPT,
+      tools: AGENT_TOOLS,
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: 4096,
+      },
+    });
+  }
+
+  let activeModel = getActiveModel(MODEL_POOL[currentModelIndex]);
 
   const contents: Content[] = [
     ...messagesToGeminiHistory(history),
@@ -171,24 +178,38 @@ export async function runAgentTurn(
   let toolRound = 0;
   let candidate: any = null;
 
-  // Helper to execute model.generateContent with exponential backoff on 429 rate limit
-  async function callModelWithRetry(payload: { contents: Content[] }, retries = 3): Promise<any> {
-    for (let attempt = 1; attempt <= retries; attempt++) {
-      try {
-        return await model.generateContent(payload);
-      } catch (err: any) {
-        const isRateLimit =
-          err?.status === 429 ||
-          err?.message?.includes('429') ||
-          err?.message?.includes('Quota exceeded') ||
-          err?.message?.includes('RESOURCE_EXHAUSTED');
+  // Helper to execute generateContent with automatic model failover and exponential retry
+  async function callModelWithRetry(payload: { contents: Content[] }): Promise<any> {
+    for (let mIdx = currentModelIndex; mIdx < MODEL_POOL.length; mIdx++) {
+      const modelCandidate = getActiveModel(MODEL_POOL[mIdx]);
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const result = await modelCandidate.generateContent(payload);
+          currentModelIndex = mIdx;
+          activeModel = modelCandidate;
+          return result;
+        } catch (err: any) {
+          const isRateLimit =
+            err?.status === 429 ||
+            err?.message?.includes('429') ||
+            err?.message?.includes('Quota exceeded') ||
+            err?.message?.includes('RESOURCE_EXHAUSTED');
 
-        if (isRateLimit && attempt < retries) {
-          const waitTimeMs = attempt * 3000;
-          await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
-          continue;
+          if (isRateLimit) {
+            // Try next model in pool if available
+            if (mIdx + 1 < MODEL_POOL.length) {
+              console.warn(`[Agent] Quota limit on ${MODEL_POOL[mIdx]}, failing over to ${MODEL_POOL[mIdx + 1]}...`);
+              break; // break inner attempt loop to move to next model in pool
+            }
+            if (attempt < 2) {
+              await new Promise((resolve) => setTimeout(resolve, 2500));
+              continue;
+            }
+          }
+          if (mIdx === MODEL_POOL.length - 1) {
+            throw err;
+          }
         }
-        throw err;
       }
     }
   }
