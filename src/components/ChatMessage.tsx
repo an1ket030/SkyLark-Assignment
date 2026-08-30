@@ -67,7 +67,7 @@ export function ChatMessage({
           <div className="relative rounded-2xl rounded-tr-sm bg-gradient-to-r from-[#0284C7] to-[#0369A1] px-4 py-2.5 text-sm text-white shadow-md border border-cyan-400/20">
             <p className="whitespace-pre-wrap leading-relaxed">{content}</p>
             {timestamp && (
-              <span className="mt-1 block text-right text-[10px] text-cyan-200/60 font-mono">
+              <span suppressHydrationWarning className="mt-1 block text-right text-[10px] text-cyan-200/60 font-mono">
                 {timestamp}
               </span>
             )}
@@ -96,7 +96,7 @@ export function ChatMessage({
 
               <div className="flex items-center gap-2">
                 {timestamp && (
-                  <span className="text-[10px] text-slate-500 font-mono">
+                  <span suppressHydrationWarning className="text-[10px] text-slate-500 font-mono">
                     {timestamp}
                   </span>
                 )}

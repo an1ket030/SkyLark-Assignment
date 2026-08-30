@@ -34,7 +34,6 @@ You can ask me founder-level questions about:
 _All metrics are computed dynamically at query time from your live monday.com boards._`,
   qualityReports: [],
   toolsUsed: [],
-  timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };
 
 export default function HomePage() {
