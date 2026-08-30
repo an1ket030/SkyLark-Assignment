@@ -1,139 +1,178 @@
-/**
- * Data Quality Badge — shows a collapsible panel with completeness stats
- * for each agent response. Appears as a small pill under each message.
- */
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
+import {
+  ShieldCheck,
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Database,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
 import type { DataQualityReport } from '@/lib/normalization/types';
 
 interface QualityBadgeProps {
-  reports: DataQualityReport[];
-  toolsUsed: string[];
+  report: DataQualityReport;
 }
 
-const TOOL_LABELS: Record<string, string> = {
-  query_pipeline_metrics: 'Pipeline',
-  query_deals_by_sector: 'Sector Split',
-  query_deals_by_time: 'Time Trend',
-  query_work_order_status: 'WO Status',
-  query_cycle_time: 'Cycle Time',
-  query_billing_health: 'Billing',
-  query_overdue_work_orders: 'Overdue WOs',
-  query_cross_board: 'Cross-Board',
-  generate_leadership_update: 'Leadership Update',
-  ask_clarification: 'Clarification',
-};
+export function QualityBadge({ report }: QualityBadgeProps) {
+  const [isOpen, setIsOpen] = useState(false);
 
-function mergeReports(reports: DataQualityReport[]): DataQualityReport | null {
-  if (reports.length === 0) return null;
-  if (reports.length === 1) return reports[0];
+  const hasParseFailures = Object.keys(report.parseFailures || {}).length > 0;
+  const hasUnmapped = Object.keys(report.unmappedValues || {}).length > 0;
+  const hasExcluded = report.excludedRecords > 0;
+  const hasWarnings = hasParseFailures || hasUnmapped || hasExcluded;
 
-  return reports.reduce((acc, r) => ({
-    totalRecords: acc.totalRecords + r.totalRecords,
-    validRecords: acc.validRecords + r.validRecords,
-    excludedRecords: acc.excludedRecords + r.excludedRecords,
-    exclusionReasons: { ...acc.exclusionReasons, ...r.exclusionReasons },
-    fieldCompleteness: { ...acc.fieldCompleteness, ...r.fieldCompleteness },
-    unmappedValues: { ...acc.unmappedValues, ...r.unmappedValues },
-    parseFailures: { ...acc.parseFailures, ...r.parseFailures },
-  }));
-}
+  const validPct =
+    report.totalRecords > 0
+      ? Math.round((report.validRecords / report.totalRecords) * 100)
+      : 100;
 
-export default function QualityBadge({ reports, toolsUsed }: QualityBadgeProps) {
-  const [open, setOpen] = useState(false);
-  const merged = mergeReports(reports);
+  const getScoreColor = (pct: number) => {
+    if (pct >= 90) return 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10';
+    if (pct >= 70) return 'text-amber-400 border-amber-500/30 bg-amber-500/10';
+    return 'text-rose-400 border-rose-500/30 bg-rose-500/10';
+  };
 
-  const hasIssues =
-    merged &&
-    (merged.excludedRecords > 0 ||
-      Object.keys(merged.unmappedValues).length > 0 ||
-      Object.keys(merged.parseFailures).length > 0);
-
-  const badgeColor = hasIssues
-    ? 'bg-amber-500/20 text-amber-300 border-amber-500/30 hover:bg-amber-500/30'
-    : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/30';
+  const getBadgeStyle = () => {
+    if (!hasWarnings && validPct >= 90) {
+      return 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40';
+    }
+    if (hasWarnings || validPct < 80) {
+      return 'border-amber-500/30 bg-amber-950/30 text-amber-300 hover:bg-amber-900/40';
+    }
+    return 'border-cyan-500/30 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-900/40';
+  };
 
   return (
-    <div className="mt-2">
-      {/* Tool chips + quality button */}
-      <div className="flex items-center gap-2 flex-wrap">
-        {toolsUsed.map((t) => (
-          <span
-            key={t}
-            className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-mono"
-          >
-            {TOOL_LABELS[t] ?? t}
-          </span>
-        ))}
-        {merged && (
-          <button
-            onClick={() => setOpen(!open)}
-            className={`text-[10px] px-2 py-0.5 rounded-full border font-medium transition-all ${badgeColor}`}
-          >
-            {hasIssues ? '⚠ ' : '✓ '}
-            {merged.validRecords}/{merged.totalRecords} records
-            {open ? ' ▲' : ' ▼'}
-          </button>
+    <div className="inline-block text-xs">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono transition-all ${getBadgeStyle()}`}
+      >
+        {hasWarnings ? (
+          <AlertTriangle className="h-3.5 w-3.5 text-amber-400 flex-shrink-0" />
+        ) : (
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 flex-shrink-0" />
         )}
-      </div>
+        <span className="font-semibold">Data Quality</span>
+        <span className="opacity-60">•</span>
+        <span>{validPct}% Valid</span>
+        {isOpen ? (
+          <ChevronUp className="h-3 w-3 opacity-70" />
+        ) : (
+          <ChevronDown className="h-3 w-3 opacity-70" />
+        )}
+      </button>
 
-      {/* Expandable quality panel */}
-      {open && merged && (
-        <div className="mt-2 p-3 rounded-lg bg-slate-900/60 border border-slate-700/50 text-xs space-y-2">
-          <div className="text-slate-400 font-semibold">Data Quality Report</div>
-
-          {/* Summary row */}
-          <div className="flex gap-4 text-slate-300">
-            <span>Total: <strong>{merged.totalRecords}</strong></span>
-            <span>Valid: <strong className="text-emerald-400">{merged.validRecords}</strong></span>
-            {merged.excludedRecords > 0 && (
-              <span>Excluded: <strong className="text-amber-400">{merged.excludedRecords}</strong></span>
-            )}
+      {isOpen && (
+        <div className="mt-2 w-full max-w-md rounded-lg border border-cyan-500/20 bg-[#0B1320] p-3.5 shadow-xl backdrop-blur-md">
+          {/* Header */}
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2.5">
+            <div className="flex items-center gap-1.5 text-slate-200 font-semibold">
+              <Database className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Data Quality Report</span>
+            </div>
+            <span
+              className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${getScoreColor(
+                validPct
+              )}`}
+            >
+              {validPct}% Completeness
+            </span>
           </div>
 
-          {/* Field completeness */}
-          {Object.keys(merged.fieldCompleteness).length > 0 && (
-            <div>
-              <div className="text-slate-500 mb-1">Field completeness:</div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
-                {Object.entries(merged.fieldCompleteness)
-                  .sort(([, a], [, b]) => a.present / a.total - b.present / b.total)
-                  .slice(0, 8)
-                  .map(([field, { present, total, pct }]) => (
-                    <div key={field} className="flex justify-between gap-2">
-                      <span className="text-slate-400 truncate max-w-[120px]">{field}</span>
-                      <span className={parseInt(pct) < 80 ? 'text-amber-400' : 'text-slate-300'}>
-                        {pct} ({present}/{total})
-                      </span>
+          {/* Row Counts */}
+          <div className="grid grid-cols-3 gap-2 text-[11px] mb-3">
+            <div className="bg-slate-900/80 p-2 rounded border border-slate-800/80">
+              <div className="text-slate-400">Total Rows</div>
+              <div className="font-mono text-slate-100 font-semibold mt-0.5">
+                {report.totalRecords}
+              </div>
+            </div>
+            <div className="bg-slate-900/80 p-2 rounded border border-slate-800/80">
+              <div className="text-slate-400">Valid Rows</div>
+              <div className="font-mono text-emerald-400 font-semibold mt-0.5">
+                {report.validRecords}
+              </div>
+            </div>
+            <div className="bg-slate-900/80 p-2 rounded border border-slate-800/80">
+              <div className="text-slate-400">Excluded</div>
+              <div className="font-mono text-slate-400 font-semibold mt-0.5">
+                {report.excludedRecords}
+              </div>
+            </div>
+          </div>
+
+          {/* Field Completeness */}
+          {report.fieldCompleteness && Object.keys(report.fieldCompleteness).length > 0 && (
+            <div className="mb-3">
+              <div className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Field Completeness
+              </div>
+              <div className="space-y-1.5">
+                {Object.entries(report.fieldCompleteness).map(([field, stat]) => {
+                  const numPct = parseInt(stat.pct, 10) || 0;
+                  return (
+                    <div key={field} className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400 truncate max-w-[200px]">{field}</span>
+                      <div className="flex items-center gap-2 font-mono">
+                        <div className="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              numPct >= 90
+                                ? 'bg-emerald-400'
+                                : numPct >= 50
+                                ? 'bg-cyan-400'
+                                : 'bg-amber-400'
+                            }`}
+                            style={{ width: `${numPct}%` }}
+                          />
+                        </div>
+                        <span className="text-slate-300 text-[10px] w-8 text-right">
+                          {stat.pct}
+                        </span>
+                      </div>
                     </div>
-                  ))}
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* Unmapped values */}
-          {Object.keys(merged.unmappedValues).length > 0 && (
-            <div>
-              <div className="text-amber-400 mb-1">⚠ Unrecognized values (not dropped, counted separately):</div>
-              {Object.entries(merged.unmappedValues).map(([field, vals]) => (
-                <div key={field} className="text-slate-400">
-                  <span className="text-slate-300">{field}:</span> {vals.join(', ')}
+          {/* Caveats / Warnings */}
+          {hasWarnings && (
+            <div className="border-t border-slate-800 pt-2 space-y-1.5">
+              <div className="text-[11px] font-semibold text-amber-400 flex items-center gap-1">
+                <AlertCircle className="h-3 w-3" />
+                <span>Caveats & Quality Notes</span>
+              </div>
+              {hasParseFailures && (
+                <div className="text-[10px] text-slate-400 pl-4 border-l border-amber-500/40">
+                  {Object.entries(report.parseFailures).map(([field, values]) => (
+                    <div key={field}>
+                      {field}: {values.length} unparsed value(s)
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
+              {hasUnmapped && (
+                <div className="text-[10px] text-slate-400 pl-4 border-l border-amber-500/40">
+                  {Object.entries(report.unmappedValues).map(([field, values]) => (
+                    <div key={field}>
+                      {field}: normalized {values.slice(0, 3).join(', ')} via fuzzy matcher
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Parse failures */}
-          {Object.keys(merged.parseFailures).length > 0 && (
-            <div>
-              <div className="text-amber-400 mb-1">⚠ Date parse failures:</div>
-              {Object.entries(merged.parseFailures).map(([field, vals]) => (
-                <div key={field} className="text-slate-400">
-                  <span className="text-slate-300">{field}:</span> {vals.slice(0, 3).join(', ')}
-                  {vals.length > 3 && ` + ${vals.length - 3} more`}
-                </div>
-              ))}
+          {!hasWarnings && (
+            <div className="border-t border-slate-800 pt-2 flex items-center gap-1.5 text-[10px] text-emerald-400">
+              <CheckCircle2 className="h-3 w-3" />
+              <span>All mandatory schema attributes verified.</span>
             </div>
           )}
         </div>

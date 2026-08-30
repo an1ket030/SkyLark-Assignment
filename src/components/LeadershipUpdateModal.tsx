@@ -1,98 +1,213 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import {
+  FileText,
+  X,
+  Copy,
+  Check,
+  Download,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
 
 interface LeadershipUpdateModalProps {
-  content: string;
+  isOpen: boolean;
   onClose: () => void;
+  onGenerate: () => Promise<string>;
 }
 
-export default function LeadershipUpdateModal({ content, onClose }: LeadershipUpdateModalProps) {
-  const modalRef = useRef<HTMLDivElement>(null);
+export function LeadershipUpdateModal({
+  isOpen,
+  onClose,
+  onGenerate,
+}: LeadershipUpdateModalProps) {
+  const [content, setContent] = useState<string>('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  // Close on Escape
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const handleGenerate = async () => {
+    setIsLoading(true);
+    try {
+      const text = await onGenerate();
+      setContent(text);
+    } catch {
+      setContent('Failed to generate leadership update. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-  // Close on backdrop click
-  function handleBackdrop(e: React.MouseEvent) {
-    if (e.target === e.currentTarget) onClose();
-  }
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
-  function handleCopy() {
-    navigator.clipboard.writeText(content);
-  }
-
-  function handleDownload() {
+  const handleDownload = () => {
     const blob = new Blob([content], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `skylark-leadership-update-${new Date().toISOString().split('T')[0]}.md`;
+    a.download = `Skylark_Leadership_Update_${new Date().toISOString().slice(0, 10)}.md`;
     a.click();
     URL.revokeObjectURL(url);
-  }
+  };
+
+  if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-      onClick={handleBackdrop}
-    >
-      <div
-        ref={modalRef}
-        className="w-full max-w-3xl max-h-[85vh] bg-slate-900 border border-slate-700/60 rounded-2xl shadow-2xl shadow-black/50 flex flex-col"
-      >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative flex flex-col w-full max-w-4xl max-h-[88vh] rounded-2xl border border-cyan-500/30 bg-[#0A101C] shadow-[0_0_50px_rgba(0,229,255,0.15)] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-[#0E1624]/90">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center text-white text-sm">
-              📋
+            <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+              <FileText className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-white font-semibold text-sm">Leadership Update</h2>
-              <p className="text-slate-400 text-xs">{new Date().toLocaleDateString('en-IN', { dateStyle: 'full' })}</p>
+              <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <span>Executive Leadership Brief</span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  Ready to Export
+                </span>
+              </h2>
+              <p className="text-xs text-slate-400">
+                Automated cross-board business intelligence synthesis for Skylark founders
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleCopy}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs hover:bg-slate-700 hover:text-white transition-all"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-              </svg>
-              Copy
-            </button>
-            <button
-              onClick={handleDownload}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs hover:bg-blue-500 transition-all"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              Download .md
-            </button>
-            <button
-              onClick={onClose}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-white hover:bg-slate-800 transition-all"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
+
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="prose prose-invert prose-sm max-w-none prose-headings:text-white prose-h1:text-xl prose-h2:text-base prose-h3:text-sm prose-strong:text-white prose-code:text-blue-300 prose-code:bg-slate-800 prose-code:rounded prose-code:px-1 prose-hr:border-slate-700 prose-ul:text-slate-300 prose-li:text-slate-300">
-            <ReactMarkdown>{content}</ReactMarkdown>
-          </div>
+        {/* Content Area */}
+        <div className="flex-1 overflow-y-auto p-6 text-sm text-slate-200">
+          {!content && !isLoading && (
+            <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
+              <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 text-cyan-400 shadow-inner">
+                <Sparkles className="h-8 w-8" />
+              </div>
+              <div className="max-w-md space-y-1.5">
+                <h3 className="font-semibold text-slate-200 text-base">
+                  Generate Real-time Leadership Update
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Synthesizes headline pipeline revenue, weighted pipeline, sectoral breakdown,
+                  work order delivery milestones, billing status, and overdue accounts.
+                </p>
+              </div>
+              <button
+                onClick={handleGenerate}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gradient-to-r from-cyan-500 to-sky-600 hover:from-cyan-400 hover:to-sky-500 text-slate-950 font-semibold text-xs transition-all shadow-[0_0_15px_rgba(0,229,255,0.3)] active:scale-95"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Generate Executive Brief</span>
+              </button>
+            </div>
+          )}
+
+          {isLoading && (
+            <div className="flex flex-col items-center justify-center py-20 space-y-3">
+              <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
+              <p className="text-xs font-mono text-cyan-300 tracking-wide">
+                Querying Deals & Work Orders boards...
+              </p>
+            </div>
+          )}
+
+          {content && !isLoading && (
+            <div className="prose prose-invert prose-sm max-w-none">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  table: ({ children }) => (
+                    <div className="table-wrapper">
+                      <table className="skylark-table">{children}</table>
+                    </div>
+                  ),
+                  th: ({ children }) => <th>{children}</th>,
+                  td: ({ children }) => <td>{children}</td>,
+                  thead: ({ children }) => <thead>{children}</thead>,
+                  tbody: ({ children }) => <tbody>{children}</tbody>,
+                  tr: ({ children }) => <tr>{children}</tr>,
+                  h1: ({ children }) => (
+                    <h1 className="text-lg font-bold text-cyan-300 pb-2 border-b border-slate-800">
+                      {children}
+                    </h1>
+                  ),
+                  h2: ({ children }) => (
+                    <h2 className="text-sm font-semibold text-cyan-300 mt-4 mb-2">
+                      {children}
+                    </h2>
+                  ),
+                  h3: ({ children }) => (
+                    <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider mt-3 mb-1">
+                      {children}
+                    </h3>
+                  ),
+                  strong: ({ children }) => (
+                    <strong className="font-semibold text-white">
+                      {children}
+                    </strong>
+                  ),
+                }}
+              >
+                {content}
+              </ReactMarkdown>
+            </div>
+          )}
         </div>
+
+        {/* Footer Actions */}
+        {content && !isLoading && (
+          <div className="flex items-center justify-between px-6 py-3.5 border-t border-slate-800 bg-[#0E1624]/90">
+            <button
+              onClick={handleGenerate}
+              className="text-xs text-slate-400 hover:text-cyan-300 transition-colors"
+            >
+              Refresh Data
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={handleCopy}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-600 bg-slate-800/80 text-xs font-medium text-slate-200 transition-colors"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy Markdown</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleDownload}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-sky-600 hover:from-cyan-400 hover:to-sky-500 text-slate-950 font-semibold text-xs transition-all shadow-[0_0_10px_rgba(0,229,255,0.25)]"
+              >
+                <Download className="h-3.5 w-3.5 text-slate-950" />
+                <span>Download .md</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

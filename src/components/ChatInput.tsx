@@ -1,77 +1,81 @@
 'use client';
 
-import { useState, useRef, KeyboardEvent } from 'react';
+import React, { useRef, useEffect } from 'react';
+import { Send, CornerDownLeft, Loader2 } from 'lucide-react';
 
 interface ChatInputProps {
-  onSend: (message: string) => void;
+  input: string;
+  setInput: (value: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  isLoading: boolean;
   disabled?: boolean;
-  placeholder?: string;
 }
 
-export default function ChatInput({ onSend, disabled, placeholder }: ChatInputProps) {
-  const [value, setValue] = useState('');
+export function ChatInput({
+  input,
+  setInput,
+  onSubmit,
+  isLoading,
+  disabled = false,
+}: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  function handleSend() {
-    const trimmed = value.trim();
-    if (!trimmed || disabled) return;
-    onSend(trimmed);
-    setValue('');
+  useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(
+        textareaRef.current.scrollHeight,
+        180
+      )}px`;
     }
-  }
+  }, [input]);
 
-  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      if (!isLoading && !disabled && input.trim()) {
+        onSubmit(e as unknown as React.FormEvent);
+      }
     }
-  }
-
-  function handleInput() {
-    const el = textareaRef.current;
-    if (el) {
-      el.style.height = 'auto';
-      el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-    }
-  }
+  };
 
   return (
-    <div className="flex items-end gap-3 p-4 bg-slate-900/80 backdrop-blur-md border-t border-slate-800/50">
-      <div className="flex-1 relative">
+    <form onSubmit={onSubmit} className="relative w-full">
+      <div className="relative flex items-center rounded-xl border border-cyan-500/25 bg-[#0B1320]/90 backdrop-blur-md shadow-2xl focus-within:border-cyan-400 focus-within:ring-2 focus-within:ring-cyan-500/20 transition-all">
         <textarea
           ref={textareaRef}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          onInput={handleInput}
-          disabled={disabled}
-          placeholder={placeholder ?? 'Ask a business question...'}
+          placeholder={
+            disabled
+              ? 'Agent is initializing...'
+              : 'Ask any business intelligence question across Deals & Work Orders...'
+          }
+          disabled={disabled || isLoading}
           rows={1}
-          className="w-full bg-slate-800/80 border border-slate-700/60 rounded-xl px-4 py-3 pr-12 text-sm text-slate-100 placeholder-slate-500 resize-none focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed leading-relaxed"
+          className="w-full resize-none bg-transparent px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none disabled:opacity-50 min-h-[46px] max-h-[180px] leading-relaxed"
         />
-        <div className="absolute right-3 bottom-2.5 text-[10px] text-slate-600">
-          ⏎ Send
+
+        <div className="flex items-center gap-1.5 pr-2.5">
+          <span className="hidden sm:flex items-center gap-0.5 text-[10px] font-mono text-slate-500 px-1.5 py-0.5 rounded border border-slate-800 bg-slate-900/60">
+            <span>Enter</span>
+            <CornerDownLeft className="h-2.5 w-2.5" />
+          </span>
+
+          <button
+            type="submit"
+            disabled={!input.trim() || isLoading || disabled}
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-r from-cyan-500 to-sky-600 text-slate-950 font-semibold transition-all hover:from-cyan-400 hover:to-sky-500 active:scale-95 disabled:opacity-30 disabled:pointer-events-none shadow-[0_0_12px_rgba(0,229,255,0.25)]"
+          >
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
+            ) : (
+              <Send className="h-3.5 w-3.5 text-slate-950" />
+            )}
+          </button>
         </div>
       </div>
-
-      <button
-        onClick={handleSend}
-        disabled={disabled || !value.trim()}
-        className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40 hover:scale-105 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 flex-shrink-0"
-      >
-        {disabled ? (
-          <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-          </svg>
-        ) : (
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-          </svg>
-        )}
-      </button>
-    </div>
+    </form>
   );
 }

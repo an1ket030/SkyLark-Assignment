@@ -1,38 +1,47 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
-import ChatMessage from '@/components/ChatMessage';
-import ChatInput from '@/components/ChatInput';
-import SuggestedPrompts from '@/components/SuggestedPrompts';
-import LeadershipUpdateModal from '@/components/LeadershipUpdateModal';
-import type { ChatMessage as ChatMsg } from '@/lib/agent/types';
-import type { AgentResponse } from '@/lib/agent/types';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  FileText,
+  RotateCcw,
+  Sparkles,
+  Layers,
+  Database,
+  Radio,
+  BarChart2,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
+import { ChatMessage } from '@/components/ChatMessage';
+import { ChatInput } from '@/components/ChatInput';
+import { SuggestedPrompts } from '@/components/SuggestedPrompts';
+import { LeadershipUpdateModal } from '@/components/LeadershipUpdateModal';
+import type { ChatMessage as ChatMsg, AgentResponse } from '@/lib/agent/types';
 
 const WELCOME_MESSAGE: ChatMsg = {
   role: 'assistant',
-  content: `# Welcome to Skylark Drones BI Agent 👋
+  content: `### Skylark Drones Business Intelligence Agent
 
-I have live access to your **Deals** pipeline and **Work Orders** data on Monday.com. Ask me anything about:
+I have live, read-only connectivity to your **Deals** and **Work Orders** boards on Monday.com. 
 
-- **Pipeline & Revenue** — total value, win rates, stage breakdown
-- **Sector Performance** — which verticals are driving the most value
-- **Operational Health** — work order status, overdue projects, cycle times
-- **Billing & Collections** — invoice status, receivables, collection rates
-- **Cross-board insights** — how deals convert into work orders
+You can ask me founder-level questions about:
+- **Pipeline & Revenue:** Total pipeline value, weighted value, win rate, and deal stage distributions.
+- **Sectoral Performance:** Performance across Mining, Powerline, Renewables, Railways, and Construction.
+- **Operational Health:** Work order delivery status, overdue projects, and project cycle times.
+- **Billing & Collections:** Invoiced amounts, collections, receivables, and unbilled contract balances.
+- **Cross-Board Conversion:** Tracking won deals to their corresponding operational work orders.
 
-Or click **Prepare Leadership Update** in the header to generate an executive summary of everything.
-
-_All data is fetched live from Monday.com — no numbers are cached or hardcoded._`,
+_All metrics are computed dynamically at query time from your live monday.com boards._`,
   qualityReports: [],
   toolsUsed: [],
-  timestamp: new Date().toISOString(),
+  timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };
 
 export default function HomePage() {
   const [messages, setMessages] = useState<ChatMsg[]>([WELCOME_MESSAGE]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [leadershipContent, setLeadershipContent] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [healthStatus, setHealthStatus] = useState<'checking' | 'ok' | 'degraded'>('checking');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -51,197 +60,238 @@ export default function HomePage() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, loading]);
+  }, [messages, isLoading]);
 
-  const sendMessage = useCallback(async (userMessage: string) => {
-    if (loading) return;
-    setError(null);
+  const handleSendMessage = useCallback(
+    async (textToSend?: string) => {
+      const query = (textToSend ?? input).trim();
+      if (!query || isLoading) return;
 
-    const userMsg: ChatMsg = {
-      role: 'user',
-      content: userMessage,
-      timestamp: new Date().toISOString(),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setLoading(true);
-
-    // Build history (exclude the welcome message which is a system msg)
-    const history = messages.filter((m) => m.role === 'user' || (m.role === 'assistant' && m !== WELCOME_MESSAGE));
-
-    try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: history, userMessage }),
+      setInput('');
+      const timeStr = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
       });
 
-      const data = await res.json() as AgentResponse & { error?: string };
-
-      if (!res.ok || data.error) {
-        throw new Error(data.error ?? `Server error ${res.status}`);
-      }
-
-      const assistantMsg: ChatMsg = {
-        role: 'assistant',
-        content: data.content,
-        qualityReports: data.qualityReports ?? [],
-        toolsUsed: data.toolsUsed ?? [],
-        timestamp: new Date().toISOString(),
+      const userMsg: ChatMsg = {
+        role: 'user',
+        content: query,
+        timestamp: timeStr,
       };
 
-      setMessages((prev) => [...prev, assistantMsg]);
+      setMessages((prev) => [...prev, userMsg]);
+      setIsLoading(true);
 
-      // If this was a leadership update, also open the modal
-      if (
-        data.toolsUsed?.includes('generate_leadership_update') &&
-        data.content.length > 200
-      ) {
-        setLeadershipContent(data.content);
+      const history = messages.filter(
+        (m) => m.role === 'user' || (m.role === 'assistant' && m !== WELCOME_MESSAGE)
+      );
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: history, userMessage: query }),
+        });
+
+        const data = (await res.json()) as AgentResponse & { error?: string };
+
+        if (!res.ok || data.error) {
+          throw new Error(data.error ?? `Server error ${res.status}`);
+        }
+
+        const assistantMsg: ChatMsg = {
+          role: 'assistant',
+          content: data.content,
+          qualityReports: data.qualityReports ?? [],
+          toolsUsed: data.toolsUsed ?? [],
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        };
+
+        setMessages((prev) => [...prev, assistantMsg]);
+      } catch (err) {
+        const errorMsg: ChatMsg = {
+          role: 'assistant',
+          content: `**Query Execution Error:** ${(err as Error).message}\n\nPlease check your connection or rephrase your question.`,
+          qualityReports: [],
+          toolsUsed: [],
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        };
+        setMessages((prev) => [...prev, errorMsg]);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      setError((err as Error).message);
-      const errMsg: ChatMsg = {
-        role: 'assistant',
-        content: `❌ **Error**: ${(err as Error).message}\n\nPlease check your API configuration and try again.`,
-        qualityReports: [],
-        toolsUsed: [],
-        timestamp: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, errMsg]);
-    } finally {
-      setLoading(false);
-    }
-  }, [loading, messages]);
+    },
+    [input, isLoading, messages]
+  );
 
-  function handleLeadershipUpdate() {
-    sendMessage('Prepare a leadership update with all key metrics');
-  }
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSendMessage();
+  };
 
-  const statusDot =
-    healthStatus === 'ok'
-      ? 'bg-emerald-400'
-      : healthStatus === 'degraded'
-        ? 'bg-amber-400'
-        : 'bg-slate-500 animate-pulse';
+  const handleClearConversation = () => {
+    setMessages([WELCOME_MESSAGE]);
+  };
 
-  const statusLabel =
-    healthStatus === 'ok'
-      ? 'Connected'
-      : healthStatus === 'degraded'
-        ? 'Partial setup — check /api/health'
-        : 'Checking…';
+  const handleGenerateLeadershipUpdate = async (): Promise<string> => {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: [],
+        userMessage: 'Prepare a structured leadership update with all key metrics and financial summaries.',
+      }),
+    });
+    const data = await res.json();
+    return data.content;
+  };
 
   return (
-    <div className="relative z-10 flex flex-col h-screen max-h-screen">
-      {/* Header */}
-      <header className="flex-shrink-0 flex items-center justify-between px-6 py-4 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/50">
-        <div className="flex items-center gap-3">
-          {/* Logo */}
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-500/30">
-            <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+    <div className="relative z-10 flex flex-col h-screen max-h-screen text-slate-100 font-sans selection:bg-cyan-500/30 selection:text-cyan-200">
+      {/* Top Navigation Bar */}
+      <header className="flex-shrink-0 flex items-center justify-between px-5 py-3.5 bg-[#080D18]/90 backdrop-blur-lg border-b border-[#0EA5E9]/15 shadow-md">
+        <div className="flex items-center gap-3.5">
+          {/* Skylark Aerospace Logo Icon */}
+          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#0284C7] to-[#00E5FF] shadow-[0_0_20px_rgba(0,229,255,0.3)]">
+            <svg
+              className="h-5 w-5 text-slate-950"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polygon points="12 2 19 21 12 17 5 21 12 2" />
             </svg>
           </div>
+
           <div>
-            <h1 className="text-sm font-bold text-white tracking-tight">Skylark Drones BI</h1>
-            <div className="flex items-center gap-1.5">
-              <div className={`w-1.5 h-1.5 rounded-full ${statusDot}`} />
-              <span className="text-[10px] text-slate-500">{statusLabel}</span>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm font-bold tracking-tight text-white uppercase">
+                Skylark Drones
+              </h1>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+                BI Intelligence
+              </span>
+            </div>
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-400">
+              <div className="flex items-center gap-1.5">
+                <span className="relative flex h-2 w-2">
+                  <span
+                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                      healthStatus === 'ok'
+                        ? 'bg-emerald-400'
+                        : healthStatus === 'degraded'
+                        ? 'bg-amber-400'
+                        : 'bg-cyan-400'
+                    }`}
+                  ></span>
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                      healthStatus === 'ok'
+                        ? 'bg-emerald-400'
+                        : healthStatus === 'degraded'
+                        ? 'bg-amber-400'
+                        : 'bg-cyan-400'
+                    }`}
+                  ></span>
+                </span>
+                <span className="text-slate-300">
+                  {healthStatus === 'ok'
+                    ? 'Monday.com Live'
+                    : healthStatus === 'degraded'
+                    ? 'Config Check Needed'
+                    : 'Connecting...'}
+                </span>
+              </div>
+              <span>•</span>
+              <span className="text-slate-500">Gemini 3.6 Flash</span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Monday.com badge */}
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/60 border border-slate-700/50 text-slate-400 text-xs">
-            <div className="w-2 h-2 rounded-full bg-orange-400" />
-            Monday.com Live
-          </div>
-
-          {/* Leadership Update CTA */}
+        {/* Right Header CTAs */}
+        <div className="flex items-center gap-2.5">
           <button
-            onClick={handleLeadershipUpdate}
-            disabled={loading}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 text-white text-sm font-medium hover:from-blue-500 hover:to-violet-500 shadow-lg shadow-blue-500/20 hover:shadow-blue-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
+            onClick={handleClearConversation}
+            title="Reset conversation"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-slate-400 hover:text-slate-200 text-xs transition-all"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <span className="hidden sm:inline">Leadership Update</span>
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Reset</span>
+          </button>
+
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-sky-600 hover:from-cyan-400 hover:to-sky-500 text-slate-950 font-semibold text-xs transition-all shadow-[0_0_15px_rgba(0,229,255,0.25)] active:scale-95"
+          >
+            <FileText className="h-3.5 w-3.5 text-slate-950" />
+            <span>Leadership Update</span>
           </button>
         </div>
       </header>
 
-      {/* Configuration warning */}
-      {healthStatus === 'degraded' && (
-        <div className="flex-shrink-0 flex items-center gap-2 px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 text-amber-300 text-xs">
-          <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-          <span>
-            Setup incomplete. Visit{' '}
-            <a href="/api/health" target="_blank" className="underline hover:text-amber-200">
-              /api/health
-            </a>{' '}
-            to see what&apos;s missing. You need <code className="bg-amber-500/20 px-1 rounded">MONDAY_API_TOKEN</code> and <code className="bg-amber-500/20 px-1 rounded">GEMINI_API_KEY</code> in your environment, and both boards must be set up.
-          </span>
-        </div>
-      )}
-
-      {/* Message list */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6 space-y-1">
-        <div className="max-w-3xl mx-auto">
-          {messages.map((msg, i) => (
-            <ChatMessage key={i} message={msg} />
+      {/* Main Conversation Stream */}
+      <main
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-4"
+      >
+        <div className="max-w-4xl mx-auto space-y-3">
+          {messages.map((msg, idx) => (
+            <ChatMessage
+              key={idx}
+              role={msg.role}
+              content={msg.content}
+              qualityReports={msg.qualityReports}
+              toolsUsed={msg.toolsUsed}
+              timestamp={msg.timestamp}
+            />
           ))}
 
-          {/* Loading indicator */}
-          {loading && (
-            <div className="flex justify-start mb-4">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold mr-3 mt-1 flex-shrink-0 shadow-lg shadow-blue-500/25">
-                S
-              </div>
-              <div className="bg-slate-800/80 backdrop-blur-sm border border-slate-700/50 rounded-2xl rounded-tl-sm px-4 py-3">
-                <div className="flex items-center gap-2 text-slate-400 text-sm">
-                  <div className="flex gap-1">
-                    <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                  </div>
-                  <span className="text-xs text-slate-500">Querying Monday.com and computing…</span>
-                </div>
+          {/* Thinking / Agent Processing State */}
+          {isLoading && (
+            <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0B1320]/80 border border-cyan-500/20 max-w-sm backdrop-blur-md animate-pulse">
+              <Radio className="h-4 w-4 text-cyan-400 animate-spin" />
+              <div className="text-xs font-mono text-cyan-300">
+                Querying live boards & computing metrics...
               </div>
             </div>
           )}
         </div>
-      </div>
+      </main>
 
-      {/* Suggested prompts — only show when conversation is fresh */}
-      {messages.length <= 1 && (
-        <div className="flex-shrink-0 max-w-3xl mx-auto w-full">
-          <SuggestedPrompts onSelect={sendMessage} disabled={loading} />
+      {/* Bottom Command Area & Suggested Prompts */}
+      <footer className="flex-shrink-0 border-t border-[#0EA5E9]/15 bg-[#080D18]/95 backdrop-blur-lg px-4 sm:px-6 pt-3 pb-4">
+        <div className="max-w-4xl mx-auto space-y-3">
+          {messages.length <= 1 && (
+            <SuggestedPrompts
+              onSelectPrompt={(p) => handleSendMessage(p)}
+              disabled={isLoading}
+            />
+          )}
+
+          <ChatInput
+            input={input}
+            setInput={setInput}
+            onSubmit={handleSubmit}
+            isLoading={isLoading}
+          />
         </div>
-      )}
+      </footer>
 
-      {/* Input */}
-      <div className="flex-shrink-0 max-w-3xl mx-auto w-full">
-        <ChatInput
-          onSend={sendMessage}
-          disabled={loading}
-          placeholder="Ask about pipeline, revenue, sector performance, billing health…"
-        />
-      </div>
-
-      {/* Leadership update modal */}
-      {leadershipContent && (
-        <LeadershipUpdateModal
-          content={leadershipContent}
-          onClose={() => setLeadershipContent(null)}
-        />
-      )}
+      {/* Leadership Update Modal */}
+      <LeadershipUpdateModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onGenerate={handleGenerateLeadershipUpdate}
+      />
     </div>
   );
 }
