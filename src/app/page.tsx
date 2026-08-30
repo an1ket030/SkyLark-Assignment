@@ -148,6 +148,9 @@ export default function HomePage() {
       }),
     });
     const data = await res.json();
+    if (!res.ok || data.error) {
+      throw new Error(data.error || `Request failed with status ${res.status}`);
+    }
     return data.content;
   };
 

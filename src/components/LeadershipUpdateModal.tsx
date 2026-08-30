@@ -33,8 +33,10 @@ export function LeadershipUpdateModal({
     try {
       const text = await onGenerate();
       setContent(text);
-    } catch {
-      setContent('Failed to generate leadership update. Please try again.');
+    } catch (err: any) {
+      setContent(
+        `Failed to generate leadership update: ${err?.message || 'Server error'}.\n\nPlease check your connection or wait a moment for the rate limit window to reset and click **Refresh Data** below.`
+      );
     } finally {
       setIsLoading(false);
     }

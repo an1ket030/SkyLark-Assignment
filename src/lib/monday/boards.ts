@@ -119,14 +119,24 @@ export interface RawWorkOrder {
   billingStatus: string;
 }
 
+let dealsCache: { data: RawDeal[]; timestamp: number } | null = null;
+let workOrdersCache: { data: RawWorkOrder[]; timestamp: number } | null = null;
+const CACHE_TTL_MS = 60_000; // 60 seconds
+
 /**
  * Fetch all deals from the Deals board. Returns raw, un-normalized items.
+ * Cached in-memory for 60s to allow parallel multi-tool queries without duplicate GraphQL calls.
  */
 export async function fetchRawDeals(): Promise<RawDeal[]> {
+  const now = Date.now();
+  if (dealsCache && now - dealsCache.timestamp < CACHE_TTL_MS) {
+    return dealsCache.data;
+  }
+
   const boardId = await getBoardId(BOARD_NAMES.DEALS);
   const { items } = await fetchAllBoardItems(boardId);
 
-  return items.map((item) => {
+  const data = items.map((item) => {
     const cv = item.column_values;
     const getText = (title: string) => getColumnText(cv, title);
 
@@ -146,12 +156,21 @@ export async function fetchRawDeals(): Promise<RawDeal[]> {
       createdDate: getText('Created Date'),
     } satisfies RawDeal;
   });
+
+  dealsCache = { data, timestamp: now };
+  return data;
 }
 
 /**
  * Fetch all work orders from the Work Orders board. Returns raw, un-normalized items.
+ * Cached in-memory for 60s to allow parallel multi-tool queries without duplicate GraphQL calls.
  */
 export async function fetchRawWorkOrders(): Promise<RawWorkOrder[]> {
+  const now = Date.now();
+  if (workOrdersCache && now - workOrdersCache.timestamp < CACHE_TTL_MS) {
+    return workOrdersCache.data;
+  }
+
   const boardId = await getBoardId(BOARD_NAMES.WORK_ORDERS);
   const { items } = await fetchAllBoardItems(boardId);
 
