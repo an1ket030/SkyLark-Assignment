@@ -120,14 +120,27 @@ export async function POST(req: NextRequest) {
     }
 
     // Gemini API errors
-    if (err instanceof Error && (err.message.includes('GoogleGenerativeAI') || err.message.includes('gemini'))) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('GoogleGenerativeAI') ||
+        err.message.includes('gemini') ||
+        err.message.includes('429') ||
+        err.message.includes('Quota exceeded') ||
+        (err as any).status === 429)
+    ) {
+      const isRateLimit =
+        err.message.includes('429') ||
+        err.message.includes('Quota exceeded') ||
+        (err as any).status === 429;
+
       return NextResponse.json(
         {
-          error:
-            'The AI agent encountered an error. Please try again in a moment.',
-          errorType: 'gemini_error',
+          error: isRateLimit
+            ? 'Gemini API rate limit reached (Free tier quota: 15 RPM). Please wait 15-30 seconds for the window to reset and try again.'
+            : `AI Agent Error: ${err.message}`,
+          errorType: isRateLimit ? 'gemini_rate_limit' : 'gemini_error',
         },
-        { status: 503 }
+        { status: isRateLimit ? 429 : 503 }
       );
     }
 

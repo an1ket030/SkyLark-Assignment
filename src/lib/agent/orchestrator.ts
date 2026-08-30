@@ -171,8 +171,30 @@ export async function runAgentTurn(
   let toolRound = 0;
   let candidate: any = null;
 
+  // Helper to execute model.generateContent with exponential backoff on 429 rate limit
+  async function callModelWithRetry(payload: { contents: Content[] }, retries = 3): Promise<any> {
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      try {
+        return await model.generateContent(payload);
+      } catch (err: any) {
+        const isRateLimit =
+          err?.status === 429 ||
+          err?.message?.includes('429') ||
+          err?.message?.includes('Quota exceeded') ||
+          err?.message?.includes('RESOURCE_EXHAUSTED');
+
+        if (isRateLimit && attempt < retries) {
+          const waitTimeMs = attempt * 3000;
+          await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
   while (toolRound < MAX_TOOL_ROUNDS) {
-    const res = await model.generateContent({ contents });
+    const res = await callModelWithRetry({ contents });
     candidate = res.response.candidates?.[0];
 
     const functionCalls = candidate?.content?.parts?.filter(
